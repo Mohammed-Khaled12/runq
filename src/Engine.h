@@ -6,7 +6,9 @@
 
 class Engine {
 public:
-    CommandResult execute(const std::string& rawInput);
+    CommandResult execute(const std::string &rawInput);
+
+    const Scheduler &scheduler() const { return scheduler_; }
 
 private:
     Scheduler scheduler_;

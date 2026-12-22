@@ -497,16 +497,6 @@ CommandResult Scheduler::hAdd(const std::vector<std::string> &tokens) {
     return {oss.str(), false, false};
 }
 
-// reset processes
-CommandResult Scheduler::hReset(const std::vector<std::string> &tokens) {
-    if (tokens.size() != 2 || lowerit(tokens[1]) != "processes") {
-        return {"[ERROR] Try: reset processes", true, false};
-    }
-    processes_.clear();
-    nextId_ = 1;
-    return {Formatter::processTable(processes_), false, false};
-}
-
 // display processes
 CommandResult Scheduler::hDis(const std::vector<std::string> &tokens) const {
     if (tokens.size() != 2 || lowerit(tokens[1]) != "processes") {
@@ -585,7 +575,20 @@ CommandResult Scheduler::hMod(const std::vector<std::string> &tokens) {
     return {"[ERROR] Process P" + std::to_string(pid) + " not found", true, false};
 }
 
-CommandResult Scheduler::hRun(const std::vector<std::string> &tokens) const {
+// reset processes
+CommandResult Scheduler::hReset(const std::vector<std::string> &tokens) {
+    if (tokens.size() != 2 || lowerit(tokens[1]) != "processes") {
+        return {"[ERROR] Try: reset processes", true, false};
+    }
+    processes_.clear();
+    nextId_ = 1;
+    hasLastResult_ = false;
+    lastResult_ = {};
+    lastCompare_.clear();
+    return {"Processes reset successfully.", false, false};
+}
+
+CommandResult Scheduler::hRun(const std::vector<std::string> &tokens) {
     if (tokens.size() < 2) {
         return {"[ERROR] Try: run <fcfs|sjf|srtf|priority|priority-p|rr <quantum>>", true, false};
     }
@@ -594,6 +597,8 @@ CommandResult Scheduler::hRun(const std::vector<std::string> &tokens) const {
     }
 
     const std::string algo = lowerit(tokens[1]);
+    ScheduleResult res;
+
     if (algo == "rr") {
         if (tokens.size() != 3) {
             return {"[ERROR] Try: run rr <quantum>", true, false};
@@ -602,33 +607,32 @@ CommandResult Scheduler::hRun(const std::vector<std::string> &tokens) const {
         if (!parseInt(tokens[2], quantum) || quantum <= 0) {
             return {"[ERROR] Quantum must be a positive integer (> 0)", true, false};
         }
-        return {Formatter::scheduleResult(runRR(processes_, quantum)), false, false};
+        res = runRR(processes_, quantum);
+    } else {
+        if (tokens.size() != 2) {
+            return {"[ERROR] Try: run <fcfs|sjf|srtf|priority|priority-p>", true, false};
+        }
+        if (algo == "fcfs") {
+            res = runFCFS(processes_);
+        } else if (algo == "sjf") {
+            res = runSJF(processes_);
+        } else if (algo == "srtf") {
+            res = runSRTF(processes_);
+        } else if (algo == "priority") {
+            res = runPriority(processes_);
+        } else if (algo == "priority-p") {
+            res = runPriorityP(processes_);
+        } else {
+            return {"[ERROR] Unknown algorithm. Use: fcfs, sjf, srtf, priority, priority-p, rr <q>", true, false};
+        }
     }
 
-    if (tokens.size() != 2) {
-        return {"[ERROR] Try: run <fcfs|sjf|srtf|priority|priority-p>", true, false};
-    }
-
-    if (algo == "fcfs") {
-        return {Formatter::scheduleResult(runFCFS(processes_)), false, false};
-    }
-    if (algo == "sjf") {
-        return {Formatter::scheduleResult(runSJF(processes_)), false, false};
-    }
-    if (algo == "srtf") {
-        return {Formatter::scheduleResult(runSRTF(processes_)), false, false};
-    }
-    if (algo == "priority") {
-        return {Formatter::scheduleResult(runPriority(processes_)), false, false};
-    }
-    if (algo == "priority-p") {
-        return {Formatter::scheduleResult(runPriorityP(processes_)), false, false};
-    }
-
-    return {"[ERROR] Unknown algorithm. Use: fcfs, sjf, srtf, priority, priority-p, rr <q>", true, false};
+    lastResult_ = res;
+    hasLastResult_ = true;
+    return {Formatter::scheduleResult(res), false, false};
 }
 
-CommandResult Scheduler::hCom(const std::vector<std::string> &tokens) const {
+CommandResult Scheduler::hCom(const std::vector<std::string> &tokens) {
     if (tokens.size() > 2) {
         return {"[ERROR] Try: compare [quantum]", true, false};
     }
@@ -654,6 +658,8 @@ CommandResult Scheduler::hCom(const std::vector<std::string> &tokens) const {
     if (includeRR) {
         results.push_back(runRR(processes_, quantum));
     }
+
+    lastCompare_ = results;
 
     std::ostringstream oss;
     oss << "=== Algorithm Comparison ===\n";
