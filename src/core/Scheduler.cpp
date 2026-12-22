@@ -1,4 +1,8 @@
 #include "core/Scheduler.h"
+#include "core/Formatter.h"
+#include <algorithm>
+#include <iomanip>
+#include <queue>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -38,6 +42,381 @@ namespace {
 
         out = val;
         return true;
+    }
+
+    void pushSeg(std::vector<GanttSegment> &segs, const std::string &label, int start, int end) {
+        if (end <= start) return;
+
+        if (!segs.empty() && segs.back().label == label && segs.back().end == start) {
+            segs.back().end = end;
+            return;
+        }
+
+        segs.push_back({label, start, end});
+    }
+
+    void finalizeResult(ScheduleResult &res) {
+        res.avgWaitingTime = 0.0;
+        res.avgTurnaroundTime = 0.0;
+        res.makespan = 0;
+        res.contextSwitches = 0;
+
+        if (!res.metrics.empty()) {
+            long long totalWT = 0;
+            long long totalTAT = 0;
+            for (const auto &m: res.metrics) {
+                totalWT += m.waitingTime;
+                totalTAT += m.turnaroundTime;
+            }
+            const auto count = static_cast<double>(res.metrics.size());
+            res.avgWaitingTime = static_cast<double>(totalWT) / count;
+            res.avgTurnaroundTime = static_cast<double>(totalTAT) / count;
+        }
+
+        if (!res.segments.empty()) {
+            res.makespan = res.segments.back().end;
+        }
+
+        std::string prevProc;
+        for (const auto &seg: res.segments) {
+            if (seg.label == "IDLE") continue;
+            if (!prevProc.empty() && prevProc != seg.label) {
+                ++res.contextSwitches;
+            }
+            prevProc = seg.label;
+        }
+    }
+
+    ScheduleResult runFCFS(const std::vector<Process> &procs) {
+        std::vector<Process> sorted = procs;
+        std::sort(sorted.begin(), sorted.end(), [](const Process &a, const Process &b) {
+            if (a.arrivalTime != b.arrivalTime) {
+                return a.arrivalTime < b.arrivalTime;
+            }
+            return a.id < b.id;
+        });
+
+        ScheduleResult res;
+        res.algorithmName = "FCFS";
+        int t = 0;
+
+        for (const auto &p: sorted) {
+            if (t < p.arrivalTime) {
+                pushSeg(res.segments, "IDLE", t, p.arrivalTime);
+                t = p.arrivalTime;
+            }
+
+            pushSeg(res.segments, p.pid(), t, t + p.burstTime);
+            t += p.burstTime;
+
+            const int ct = t;
+            const int tat = ct - p.arrivalTime;
+            const int wt = tat - p.burstTime;
+            res.metrics.push_back({p.pid(), p.arrivalTime, p.burstTime, ct, tat, wt});
+        }
+
+        finalizeResult(res);
+        return res;
+    }
+
+    ScheduleResult runSJF(const std::vector<Process> &procs) {
+        const int n = static_cast<int>(procs.size());
+        std::vector<bool> done(n, false);
+
+        ScheduleResult res;
+        res.algorithmName = "SJF (Non-Preemptive)";
+        res.metrics.resize(n);
+
+        int t = 0;
+        int completed = 0;
+
+        while (completed < n) {
+            int best = -1;
+            for (int i = 0; i < n; ++i) {
+                if (done[i] || procs[i].arrivalTime > t) continue;
+                if (best == -1 ||
+                    procs[i].burstTime < procs[best].burstTime ||
+                    (procs[i].burstTime == procs[best].burstTime &&
+                     procs[i].arrivalTime < procs[best].arrivalTime) ||
+                    (procs[i].burstTime == procs[best].burstTime &&
+                     procs[i].arrivalTime == procs[best].arrivalTime &&
+                     procs[i].id < procs[best].id)) {
+                    best = i;
+                }
+            }
+
+            if (best == -1) {
+                int nextAT = 0;
+                bool first = true;
+                for (int i = 0; i < n; ++i) {
+                    if (!done[i] && (first || procs[i].arrivalTime < nextAT)) {
+                        nextAT = procs[i].arrivalTime;
+                        first = false;
+                    }
+                }
+                pushSeg(res.segments, "IDLE", t, nextAT);
+                t = nextAT;
+                continue;
+            }
+
+            const auto &p = procs[best];
+            pushSeg(res.segments, p.pid(), t, t + p.burstTime);
+            t += p.burstTime;
+            done[best] = true;
+            ++completed;
+
+            const int ct = t;
+            const int tat = ct - p.arrivalTime;
+            const int wt = tat - p.burstTime;
+            res.metrics[best] = {p.pid(), p.arrivalTime, p.burstTime, ct, tat, wt};
+        }
+
+        finalizeResult(res);
+        return res;
+    }
+
+    ScheduleResult runSRTF(const std::vector<Process> &procs) {
+        const int n = static_cast<int>(procs.size());
+        std::vector<int> rem(n);
+        for (int i = 0; i < n; ++i) {
+            rem[i] = procs[i].burstTime;
+        }
+
+        ScheduleResult res;
+        res.algorithmName = "SRTF";
+        res.metrics.resize(n);
+
+        int t = 0;
+        int completed = 0;
+
+        while (completed < n) {
+            int best = -1;
+            for (int i = 0; i < n; ++i) {
+                if (rem[i] == 0 || procs[i].arrivalTime > t) continue;
+                if (best == -1 ||
+                    rem[i] < rem[best] ||
+                    (rem[i] == rem[best] && procs[i].arrivalTime < procs[best].arrivalTime) ||
+                    (rem[i] == rem[best] && procs[i].arrivalTime == procs[best].arrivalTime &&
+                     procs[i].id < procs[best].id)) {
+                    best = i;
+                }
+            }
+
+            if (best == -1) {
+                int nextAT = 0;
+                bool first = true;
+                for (int i = 0; i < n; ++i) {
+                    if (rem[i] > 0 && (first || procs[i].arrivalTime < nextAT)) {
+                        nextAT = procs[i].arrivalTime;
+                        first = false;
+                    }
+                }
+                pushSeg(res.segments, "IDLE", t, nextAT);
+                t = nextAT;
+                continue;
+            }
+
+            const auto &p = procs[best];
+            pushSeg(res.segments, p.pid(), t, t + 1);
+            --rem[best];
+            ++t;
+
+            if (rem[best] == 0) {
+                ++completed;
+                const int ct = t;
+                const int tat = ct - p.arrivalTime;
+                const int wt = tat - p.burstTime;
+                res.metrics[best] = {p.pid(), p.arrivalTime, p.burstTime, ct, tat, wt};
+            }
+        }
+
+        finalizeResult(res);
+        return res;
+    }
+
+    ScheduleResult runPriority(const std::vector<Process> &procs) {
+        const int n = static_cast<int>(procs.size());
+        std::vector<bool> done(n, false);
+
+        ScheduleResult res;
+        res.algorithmName = "Priority (Non-Preemptive)";
+        res.metrics.resize(n);
+
+        int t = 0;
+        int completed = 0;
+
+        while (completed < n) {
+            int best = -1;
+            for (int i = 0; i < n; ++i) {
+                if (done[i] || procs[i].arrivalTime > t) continue;
+                if (best == -1 ||
+                    procs[i].priority < procs[best].priority ||
+                    (procs[i].priority == procs[best].priority &&
+                     procs[i].arrivalTime < procs[best].arrivalTime) ||
+                    (procs[i].priority == procs[best].priority &&
+                     procs[i].arrivalTime == procs[best].arrivalTime &&
+                     procs[i].id < procs[best].id)) {
+                    best = i;
+                }
+            }
+
+            if (best == -1) {
+                int nextAT = 0;
+                bool first = true;
+                for (int i = 0; i < n; ++i) {
+                    if (!done[i] && (first || procs[i].arrivalTime < nextAT)) {
+                        nextAT = procs[i].arrivalTime;
+                        first = false;
+                    }
+                }
+                pushSeg(res.segments, "IDLE", t, nextAT);
+                t = nextAT;
+                continue;
+            }
+
+            const auto &p = procs[best];
+            pushSeg(res.segments, p.pid(), t, t + p.burstTime);
+            t += p.burstTime;
+            done[best] = true;
+            ++completed;
+
+            const int ct = t;
+            const int tat = ct - p.arrivalTime;
+            const int wt = tat - p.burstTime;
+            res.metrics[best] = {p.pid(), p.arrivalTime, p.burstTime, ct, tat, wt};
+        }
+
+        finalizeResult(res);
+        return res;
+    }
+
+    ScheduleResult runPriorityP(const std::vector<Process> &procs) {
+        const int n = static_cast<int>(procs.size());
+        std::vector<int> rem(n);
+        for (int i = 0; i < n; ++i) {
+            rem[i] = procs[i].burstTime;
+        }
+
+        ScheduleResult res;
+        res.algorithmName = "Priority (Preemptive)";
+        res.metrics.resize(n);
+
+        int t = 0;
+        int completed = 0;
+
+        while (completed < n) {
+            int best = -1;
+            for (int i = 0; i < n; ++i) {
+                if (rem[i] == 0 || procs[i].arrivalTime > t) continue;
+                if (best == -1 ||
+                    procs[i].priority < procs[best].priority ||
+                    (procs[i].priority == procs[best].priority &&
+                     procs[i].arrivalTime < procs[best].arrivalTime) ||
+                    (procs[i].priority == procs[best].priority &&
+                     procs[i].arrivalTime == procs[best].arrivalTime &&
+                     procs[i].id < procs[best].id)) {
+                    best = i;
+                }
+            }
+
+            if (best == -1) {
+                int nextAT = 0;
+                bool first = true;
+                for (int i = 0; i < n; ++i) {
+                    if (rem[i] > 0 && (first || procs[i].arrivalTime < nextAT)) {
+                        nextAT = procs[i].arrivalTime;
+                        first = false;
+                    }
+                }
+                pushSeg(res.segments, "IDLE", t, nextAT);
+                t = nextAT;
+                continue;
+            }
+
+            const auto &p = procs[best];
+            pushSeg(res.segments, p.pid(), t, t + 1);
+            --rem[best];
+            ++t;
+
+            if (rem[best] == 0) {
+                ++completed;
+                const int ct = t;
+                const int tat = ct - p.arrivalTime;
+                const int wt = tat - p.burstTime;
+                res.metrics[best] = {p.pid(), p.arrivalTime, p.burstTime, ct, tat, wt};
+            }
+        }
+
+        finalizeResult(res);
+        return res;
+    }
+
+    ScheduleResult runRR(const std::vector<Process> &procs, int quantum) {
+        const int n = static_cast<int>(procs.size());
+        std::vector<int> order(n);
+        std::vector<int> rem(n);
+        for (int i = 0; i < n; ++i) {
+            order[i] = i;
+            rem[i] = procs[i].burstTime;
+        }
+
+        std::sort(order.begin(), order.end(), [&procs](int a, int b) {
+            if (procs[a].arrivalTime != procs[b].arrivalTime) {
+                return procs[a].arrivalTime < procs[b].arrivalTime;
+            }
+            return procs[a].id < procs[b].id;
+        });
+
+        ScheduleResult res;
+        res.algorithmName = "RR (q=" + std::to_string(quantum) + ")";
+        res.metrics.resize(n);
+
+        std::queue<int> ready;
+        int nextIdx = 0;
+        int t = 0;
+        int completed = 0;
+
+        auto enqueueArrived = [&]() {
+            while (nextIdx < n && procs[order[nextIdx]].arrivalTime <= t) {
+                ready.push(order[nextIdx]);
+                ++nextIdx;
+            }
+        };
+
+        enqueueArrived();
+
+        while (completed < n) {
+            if (ready.empty()) {
+                const int nextAT = procs[order[nextIdx]].arrivalTime;
+                pushSeg(res.segments, "IDLE", t, nextAT);
+                t = nextAT;
+                enqueueArrived();
+                continue;
+            }
+
+            const int idx = ready.front();
+            ready.pop();
+
+            const int slice = std::min(quantum, rem[idx]);
+            pushSeg(res.segments, procs[idx].pid(), t, t + slice);
+            t += slice;
+            rem[idx] -= slice;
+            enqueueArrived();
+
+            if (rem[idx] > 0) {
+                ready.push(idx);
+            } else {
+                ++completed;
+                const auto &p = procs[idx];
+                const int ct = t;
+                const int tat = ct - p.arrivalTime;
+                const int wt = tat - p.burstTime;
+                res.metrics[idx] = {p.pid(), p.arrivalTime, p.burstTime, ct, tat, wt};
+            }
+        }
+
+        finalizeResult(res);
+        return res;
     }
 }
 
@@ -204,10 +583,99 @@ CommandResult Scheduler::hMod(const std::vector<std::string> &tokens) {
     return {"[ERROR] Process P" + std::to_string(pid) + " not found", true, false};
 }
 
-CommandResult Scheduler::hRun(const std::vector<std::string> &) const {
-    return {"[TODO] run not implemented yet", false, false};
+CommandResult Scheduler::hRun(const std::vector<std::string> &tokens) const {
+    if (tokens.size() < 2) {
+        return {"[ERROR] Try: run <fcfs|sjf|srtf|priority|priority-p|rr <quantum>>", true, false};
+    }
+    if (processes_.empty()) {
+        return {"[ERROR] No processes to schedule", true, false};
+    }
+
+    const std::string algo = lowerit(tokens[1]);
+    if (algo == "rr") {
+        if (tokens.size() != 3) {
+            return {"[ERROR] Try: run rr <quantum>", true, false};
+        }
+        int quantum = 0;
+        if (!parseInt(tokens[2], quantum) || quantum <= 0) {
+            return {"[ERROR] Quantum must be a positive integer (> 0)", true, false};
+        }
+        return {Formatter::scheduleResult(runRR(processes_, quantum)), false, false};
+    }
+
+    if (tokens.size() != 2) {
+        return {"[ERROR] Try: run <fcfs|sjf|srtf|priority|priority-p>", true, false};
+    }
+
+    if (algo == "fcfs") {
+        return {Formatter::scheduleResult(runFCFS(processes_)), false, false};
+    }
+    if (algo == "sjf") {
+        return {Formatter::scheduleResult(runSJF(processes_)), false, false};
+    }
+    if (algo == "srtf") {
+        return {Formatter::scheduleResult(runSRTF(processes_)), false, false};
+    }
+    if (algo == "priority") {
+        return {Formatter::scheduleResult(runPriority(processes_)), false, false};
+    }
+    if (algo == "priority-p") {
+        return {Formatter::scheduleResult(runPriorityP(processes_)), false, false};
+    }
+
+    return {"[ERROR] Unknown algorithm. Use: fcfs, sjf, srtf, priority, priority-p, rr <q>", true, false};
 }
 
-CommandResult Scheduler::hCom(const std::vector<std::string> &) const {
-    return {"[TODO] compare not implemented yet", false, false};
+CommandResult Scheduler::hCom(const std::vector<std::string> &tokens) const {
+    if (tokens.size() > 2) {
+        return {"[ERROR] Try: compare [quantum]", true, false};
+    }
+    if (processes_.empty()) {
+        return {"[ERROR] No processes to compare", true, false};
+    }
+
+    bool includeRR = false;
+    int quantum = 0;
+    if (tokens.size() == 2) {
+        if (!parseInt(tokens[1], quantum) || quantum <= 0) {
+            return {"[ERROR] Quantum must be a positive integer (> 0)", true, false};
+        }
+        includeRR = true;
+    }
+
+    std::vector<ScheduleResult> results;
+    results.push_back(runFCFS(processes_));
+    results.push_back(runSJF(processes_));
+    results.push_back(runSRTF(processes_));
+    results.push_back(runPriority(processes_));
+    results.push_back(runPriorityP(processes_));
+    if (includeRR) {
+        results.push_back(runRR(processes_, quantum));
+    }
+
+    std::ostringstream oss;
+    oss << "=== Algorithm Comparison ===\n";
+    oss << std::left
+            << std::setw(27) << "Algorithm"
+            << std::setw(10) << "Avg WT"
+            << std::setw(11) << "Avg TAT"
+            << std::setw(11) << "Makespan"
+            << "CS\n";
+    oss << std::string(62, '-') << '\n';
+
+    oss << std::fixed << std::setprecision(2);
+    for (const auto &r: results) {
+        oss << std::left
+                << std::setw(27) << r.algorithmName
+                << std::setw(10) << r.avgWaitingTime
+                << std::setw(11) << r.avgTurnaroundTime
+                << std::setw(11) << r.makespan
+                << r.contextSwitches << '\n';
+    }
+
+    if (!includeRR) {
+        oss << "\nTip: use 'compare <quantum>' to include Round Robin.";
+    }
+
+    return {oss.str(), false, false};
 }
