@@ -13,11 +13,8 @@ add_library(runq_core
         src/bonus/Memory.cpp
 )
 target_include_directories(runq_core PUBLIC src)
-if (MSVC)
-    target_compile_options(runq_core PRIVATE /W4)
-else ()
-    target_compile_options(runq_core PRIVATE -Wall -Wextra)
-endif ()
+target_compile_options(runq_core PRIVATE -Wall -Wextra)
+
 add_executable(runq_cli cli/main.cpp)
 target_link_libraries(runq_cli PRIVATE runq_core)
 
