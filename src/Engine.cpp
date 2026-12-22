@@ -88,6 +88,12 @@ CommandResult Engine::execute(const std::string &rawInput) {
             "Scheduling:\n"
             "  run <fcfs|sjf|srtf|priority|priority-p|rr <quantum>>\n"
             "  compare [quantum]\n"
+            "Memory Allocation (Bonus):\n"
+            "  add block <size>\n"
+            "  add request <size>\n"
+            "  run <firstfit|bestfit|worstfit>\n"
+            "  display memory\n"
+            "  reset memory\n"
             "General:\n"
             "  help, exit, quit",
             false, false

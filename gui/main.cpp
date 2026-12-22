@@ -12,6 +12,7 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QKeyEvent>
+#include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMainWindow>
@@ -24,6 +25,7 @@
 #include <QRectF>
 #include <QRegularExpression>
 #include <QScrollArea>
+#include <QShortcut>
 #include <QSize>
 #include <QSpinBox>
 #include <QSplitter>
@@ -43,10 +45,7 @@
 
 namespace {
     // Catppuccin Mocha palette
-    const QColor kBase("#1e1e2e");
-    const QColor kMantle("#181825");
     const QColor kCrust("#11111b");
-    const QColor kSurface0("#313244");
     const QColor kSurface1("#45475a");
     const QColor kOverlay0("#6c7086");
     const QColor kSubtext0("#a6adc8");
@@ -85,6 +84,12 @@ namespace {
             QMainWindow, QWidget {
                 background-color: #1e1e2e;
                 color: #cdd6f4;
+            }
+            QToolTip {
+                background-color: #181825;
+                color: #cdd6f4;
+                border: 1px solid #45475a;
+                padding: 5px 8px;
                 font-size: 13px;
             }
             QFrame#HeaderBar {
@@ -98,26 +103,26 @@ namespace {
             }
             QLabel#AppTitle {
                 color: #89b4fa;
-                font-size: 18px;
+                font-size: 22px;
                 font-weight: bold;
             }
             QLabel#AppSubtitle {
                 color: #a6adc8;
-                font-size: 12px;
+                font-size: 13px;
             }
             QLabel#SectionTitle {
                 color: #a6adc8;
-                font-size: 11px;
+                font-size: 12px;
                 font-weight: bold;
                 letter-spacing: 1px;
             }
             QLabel#StatLabel {
                 color: #a6adc8;
-                font-size: 11px;
+                font-size: 12px;
             }
             QLabel#StatValue {
                 color: #cdd6f4;
-                font-size: 18px;
+                font-size: 22px;
                 font-weight: bold;
             }
             QLabel#PromptLabel {
@@ -129,8 +134,8 @@ namespace {
                 background-color: #313244;
                 color: #a6e3a1;
                 border-radius: 4px;
-                padding: 3px 8px;
-                font-size: 11px;
+                padding: 4px 10px;
+                font-size: 12px;
                 font-weight: bold;
             }
             QPlainTextEdit#TerminalOutput {
@@ -138,7 +143,7 @@ namespace {
                 color: #cdd6f4;
                 border: 1px solid #313244;
                 border-radius: 5px;
-                padding: 8px;
+                padding: 10px;
                 selection-background-color: #45475a;
             }
             QLineEdit, QSpinBox, QComboBox {
@@ -146,8 +151,8 @@ namespace {
                 color: #cdd6f4;
                 border: 1px solid #45475a;
                 border-radius: 5px;
-                padding: 4px 8px;
-                min-height: 22px;
+                padding: 5px 8px;
+                min-height: 26px;
             }
             QLineEdit:focus, QSpinBox:focus, QComboBox:focus {
                 border: 1px solid #89b4fa;
@@ -163,7 +168,7 @@ namespace {
                 color: #cdd6f4;
                 border: 1px solid #45475a;
                 border-radius: 5px;
-                padding: 5px 12px;
+                padding: 6px 14px;
                 font-weight: 600;
             }
             QPushButton:hover {
@@ -189,8 +194,8 @@ namespace {
                 border: 1px solid #f38ba8;
             }
             QPushButton#SmallButton {
-                padding: 2px 8px;
-                font-size: 11px;
+                padding: 3px 9px;
+                font-size: 12px;
             }
             QTabWidget::pane {
                 background-color: #181825;
@@ -205,7 +210,7 @@ namespace {
                 border-bottom: none;
                 border-top-left-radius: 5px;
                 border-top-right-radius: 5px;
-                padding: 6px 14px;
+                padding: 7px 16px;
                 margin-right: 3px;
                 font-weight: 600;
             }
@@ -234,9 +239,9 @@ namespace {
                 border: none;
                 border-bottom: 1px solid #45475a;
                 border-right: 1px solid #313244;
-                padding: 6px;
+                padding: 7px;
                 font-weight: bold;
-                font-size: 12px;
+                font-size: 13px;
             }
             QScrollArea {
                 background-color: transparent;
@@ -276,7 +281,8 @@ namespace {
 
 class CommandLineEdit : public QLineEdit {
 public:
-    explicit CommandLineEdit(QWidget *parent = nullptr) : QLineEdit(parent) {}
+    explicit CommandLineEdit(QWidget *parent = nullptr) : QLineEdit(parent) {
+    }
 
     void pushHistory(const QString &cmd) {
         const QString trimmed = cmd.trimmed();
@@ -319,7 +325,7 @@ class GanttWidget : public QWidget {
 public:
     explicit GanttWidget(QWidget *parent = nullptr) : QWidget(parent) {
         setMouseTracking(true);
-        setMinimumHeight(138);
+        setMinimumHeight(158);
     }
 
     void setResult(const ScheduleResult &result) {
@@ -338,7 +344,7 @@ public:
     }
 
     QSize sizeHint() const override {
-        return {std::max(minimumWidth(), 540), 144};
+        return {std::max(minimumWidth(), 560), 162};
     }
 
 protected:
@@ -353,22 +359,22 @@ protected:
         if (!hasResult_ || result_.segments.empty()) {
             p.setPen(kOverlay0);
             QFont f = font();
-            f.setPointSize(10);
+            f.setPointSize(11);
             p.setFont(f);
             p.drawText(rect().adjusted(16, 0, -16, 0), Qt::AlignCenter,
                        "Run an algorithm (e.g. 'run fcfs' or click Run) to render the Gantt chart.");
             return;
         }
 
-        const int padLeft = 20;
-        const int padRight = 24;
-        const int barTop = 26;
-        const int barHeight = 56;
+        const int padLeft = 22;
+        const int padRight = 26;
+        const int barTop = 24;
+        const int barHeight = 60;
         const double availW = std::max(1.0, static_cast<double>(width() - padLeft - padRight));
 
         const int n = static_cast<int>(result_.segments.size());
         QFont labelFont = QFontDatabase::systemFont(QFontDatabase::FixedFont);
-        labelFont.setPointSize(10);
+        labelFont.setPointSize(12);
         labelFont.setBold(true);
         const QFontMetrics labelFm(labelFont);
 
@@ -379,7 +385,7 @@ protected:
             const auto &seg = result_.segments[i];
             const double dur = std::max(1, seg.end - seg.start);
             const QString qLabel = QString::fromStdString(seg.label);
-            minWidths[i] = std::max(38.0, static_cast<double>(labelFm.horizontalAdvance(qLabel) + 16));
+            minWidths[i] = std::max(44.0, static_cast<double>(labelFm.horizontalAdvance(qLabel) + 20));
             totalMinW += minWidths[i];
             totalDur += dur;
         }
@@ -420,7 +426,7 @@ protected:
         }
 
         QFont tickFont = QFontDatabase::systemFont(QFontDatabase::FixedFont);
-        tickFont.setPointSize(9);
+        tickFont.setPointSize(10);
         const QFontMetrics tickFm(tickFont);
 
         double x = padLeft;
@@ -455,7 +461,7 @@ protected:
             // Start time tick
             const int tx = static_cast<int>(x);
             p.setPen(kSurface1);
-            p.drawLine(tx, barTop + barHeight, tx, barTop + barHeight + 6);
+            p.drawLine(tx, barTop + barHeight, tx, barTop + barHeight + 7);
 
             const QString startStr = QString::number(seg.start);
             const int sw = tickFm.horizontalAdvance(startStr);
@@ -463,7 +469,7 @@ protected:
             if (drawX >= lastTickRight + 4) {
                 p.setFont(tickFont);
                 p.setPen(kSubtext0);
-                p.drawText(drawX, barTop + barHeight + 20, startStr);
+                p.drawText(drawX, barTop + barHeight + 24, startStr);
                 lastTickRight = drawX + sw;
             }
 
@@ -473,7 +479,7 @@ protected:
         // Final makespan tick
         const int endX = static_cast<int>(x);
         p.setPen(kSurface1);
-        p.drawLine(endX, barTop + barHeight, endX, barTop + barHeight + 6);
+        p.drawLine(endX, barTop + barHeight, endX, barTop + barHeight + 7);
 
         const QString endStr = QString::number(result_.segments.back().end);
         const int ew = tickFm.horizontalAdvance(endStr);
@@ -483,29 +489,29 @@ protected:
         }
         p.setFont(tickFont);
         p.setPen(kText);
-        p.drawText(endDrawX, barTop + barHeight + 20, endStr);
+        p.drawText(endDrawX, barTop + barHeight + 24, endStr);
 
         // Subtle footer caption
         QFont hintFont = font();
-        hintFont.setPointSize(9);
+        hintFont.setPointSize(10);
         p.setFont(hintFont);
         p.setPen(kOverlay0);
         const QString caption = QString("Segments: %1  |  Hover any block for exact interval")
-                                    .arg(result_.segments.size());
-        p.drawText(QRectF(padLeft, height() - 24, width() - padLeft - padRight, 20),
+                .arg(result_.segments.size());
+        p.drawText(QRectF(padLeft, height() - 28, width() - padLeft - padRight, 22),
                    Qt::AlignLeft | Qt::AlignVCenter, caption);
     }
 
     void mouseMoveEvent(QMouseEvent *event) override {
         const QPoint pos = event->position().toPoint();
-        for (const auto &bar : bars_) {
+        for (const auto &bar: bars_) {
             if (bar.rect.contains(pos)) {
                 const int dur = bar.seg.end - bar.seg.start;
                 const QString tip = QString("%1  |  %2 -> %3  |  Duration: %4")
-                                        .arg(QString::fromStdString(bar.seg.label))
-                                        .arg(bar.seg.start)
-                                        .arg(bar.seg.end)
-                                        .arg(dur);
+                        .arg(QString::fromStdString(bar.seg.label))
+                        .arg(bar.seg.start)
+                        .arg(bar.seg.end)
+                        .arg(dur);
                 QToolTip::showText(event->globalPosition().toPoint(), tip, this);
                 return;
             }
@@ -521,15 +527,16 @@ private:
 
     void updateMinimumWidth() {
         QFont labelFont = QFontDatabase::systemFont(QFontDatabase::FixedFont);
-        labelFont.setPointSize(10);
+        labelFont.setPointSize(12);
         labelFont.setBold(true);
         const QFontMetrics fm(labelFont);
 
-        double totalMin = 44.0;
-        for (const auto &seg : result_.segments) {
-            totalMin += std::max(38.0, static_cast<double>(fm.horizontalAdvance(QString::fromStdString(seg.label)) + 16));
+        double totalMin = 48.0;
+        for (const auto &seg: result_.segments) {
+            totalMin += std::max(
+                44.0, static_cast<double>(fm.horizontalAdvance(QString::fromStdString(seg.label)) + 20));
         }
-        setMinimumWidth(std::max(320, static_cast<int>(totalMin)));
+        setMinimumWidth(std::max(340, static_cast<int>(totalMin)));
     }
 
     bool hasResult_ = false;
@@ -541,30 +548,38 @@ class MainWindow : public QMainWindow {
 public:
     MainWindow() {
         setWindowTitle("runq — CPU Scheduling Simulator");
-        resize(1280, 780);
-        setMinimumSize(960, 620);
+        resize(1380, 840);
+        setMinimumSize(1020, 660);
 
-        const QFont mono = makeMonoFont();
-        buildUi(mono);
+        buildUi();
+        applyTerminalFont();
         printWelcome();
         refreshProcesses();
         refreshMetrics();
         refreshCompare();
+        terminalInput_->setFocus();
     }
 
 private:
-    static QFont makeMonoFont() {
-        QFont f = QFontDatabase::systemFont(QFontDatabase::FixedFont);
-        f.setPointSize(10);
-        return f;
+    void applyTerminalFont() {
+        QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+        mono.setPointSize(termFontPt_);
+        terminalOutput_->setFont(mono);
+        terminalInput_->setFont(mono);
+        promptLabel_->setFont(mono);
+    }
+
+    void adjustTerminalFont(int delta) {
+        termFontPt_ = std::clamp(termFontPt_ + delta, 9, 20);
+        applyTerminalFont();
     }
 
     QFrame *makeStatCard(const QString &title, QLabel *&valueOut) {
         auto *card = new QFrame;
         card->setObjectName("StatCard");
         auto *lay = new QVBoxLayout(card);
-        lay->setContentsMargins(12, 8, 12, 8);
-        lay->setSpacing(2);
+        lay->setContentsMargins(14, 10, 14, 10);
+        lay->setSpacing(3);
 
         auto *lbl = new QLabel(title);
         lbl->setObjectName("StatLabel");
@@ -575,7 +590,7 @@ private:
         return card;
     }
 
-    void buildUi(const QFont &mono) {
+    void buildUi() {
         auto *central = new QWidget;
         setCentralWidget(central);
         auto *root = new QVBoxLayout(central);
@@ -586,12 +601,16 @@ private:
         auto *header = new QFrame;
         header->setObjectName("HeaderBar");
         auto *hl = new QHBoxLayout(header);
-        hl->setContentsMargins(16, 10, 16, 10);
+        hl->setContentsMargins(16, 12, 16, 12);
         hl->setSpacing(10);
 
         auto *title = new QLabel("runq");
         title->setObjectName("AppTitle");
-        title->setFont(mono);
+        QFont titleMono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+        titleMono.setPixelSize(22);
+        titleMono.setBold(true);
+        title->setFont(titleMono);
+
         auto *subtitle = new QLabel("CPU Scheduling Simulator");
         subtitle->setObjectName("AppSubtitle");
 
@@ -606,13 +625,14 @@ private:
 
         algoCombo_ = new QComboBox;
         algoCombo_->addItems({"FCFS", "SJF", "SRTF", "Priority (NP)", "Priority (P)", "RR"});
-        algoCombo_->setMinimumWidth(130);
+        algoCombo_->setMinimumWidth(148);
 
         auto *qLbl = new QLabel("RR q:");
         qLbl->setObjectName("AppSubtitle");
         quantumSpin_ = new QSpinBox;
         quantumSpin_->setRange(1, 1000);
         quantumSpin_->setValue(2);
+        quantumSpin_->setMinimumWidth(64);
         quantumSpin_->setToolTip("Time quantum for Round Robin and Compare");
 
         auto *runBtn = new QPushButton("Run");
@@ -643,36 +663,44 @@ private:
         termLay->setSpacing(8);
 
         auto *termTop = new QHBoxLayout;
+        termTop->setSpacing(6);
         auto *termTitle = new QLabel("TERMINAL");
         termTitle->setObjectName("SectionTitle");
         auto *termHint = new QLabel("Up/Down history  ·  help  ·  clear");
         termHint->setObjectName("StatLabel");
+
+        auto *fontDownBtn = new QPushButton("A-");
+        fontDownBtn->setObjectName("SmallButton");
+        fontDownBtn->setToolTip("Decrease terminal font size (Ctrl+-)");
+        auto *fontUpBtn = new QPushButton("A+");
+        fontUpBtn->setObjectName("SmallButton");
+        fontUpBtn->setToolTip("Increase terminal font size (Ctrl++)");
         auto *clearBtn = new QPushButton("Clear");
         clearBtn->setObjectName("SmallButton");
+
         termTop->addWidget(termTitle);
         termTop->addStretch(1);
         termTop->addWidget(termHint);
-        termTop->addSpacing(6);
+        termTop->addSpacing(4);
+        termTop->addWidget(fontDownBtn);
+        termTop->addWidget(fontUpBtn);
         termTop->addWidget(clearBtn);
         termLay->addLayout(termTop);
 
         terminalOutput_ = new QPlainTextEdit;
         terminalOutput_->setObjectName("TerminalOutput");
         terminalOutput_->setReadOnly(true);
-        terminalOutput_->setFont(mono);
         terminalOutput_->setLineWrapMode(QPlainTextEdit::NoWrap);
         termLay->addWidget(terminalOutput_, 1);
 
         auto *inputRow = new QHBoxLayout;
-        inputRow->setSpacing(6);
-        auto *prompt = new QLabel("runq>");
-        prompt->setObjectName("PromptLabel");
-        prompt->setFont(mono);
+        inputRow->setSpacing(8);
+        promptLabel_ = new QLabel("runq>");
+        promptLabel_->setObjectName("PromptLabel");
         terminalInput_ = new CommandLineEdit;
-        terminalInput_->setFont(mono);
-        terminalInput_->setPlaceholderText("Type a command (e.g. add process 0 5 2, run fcfs, compare 2)");
+        terminalInput_->setPlaceholderText("e.g. add process 0 5 2, run fcfs, compare 2");
         auto *sendBtn = new QPushButton("Send");
-        inputRow->addWidget(prompt);
+        inputRow->addWidget(promptLabel_);
         inputRow->addWidget(terminalInput_, 1);
         inputRow->addWidget(sendBtn);
         termLay->addLayout(inputRow);
@@ -705,7 +733,7 @@ private:
         ganttScroll->setWidgetResizable(true);
         ganttScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
         ganttScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-        ganttScroll->setMinimumHeight(156);
+        ganttScroll->setMinimumHeight(176);
         ganttScroll->setWidget(ganttWidget_);
         ganttLay->addWidget(ganttScroll);
         rightLay->addWidget(ganttCard);
@@ -735,6 +763,7 @@ private:
         processTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
         processTable_->setSelectionMode(QAbstractItemView::SingleSelection);
         processTable_->verticalHeader()->setVisible(false);
+        processTable_->verticalHeader()->setDefaultSectionSize(34);
         processTable_->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
         procLay->addWidget(processTable_, 1);
 
@@ -742,11 +771,14 @@ private:
         addRow->setSpacing(6);
         atSpin_ = new QSpinBox;
         atSpin_->setRange(0, 10000);
+        atSpin_->setMinimumWidth(68);
         btSpin_ = new QSpinBox;
         btSpin_->setRange(1, 10000);
         btSpin_->setValue(4);
+        btSpin_->setMinimumWidth(68);
         priSpin_ = new QSpinBox;
         priSpin_->setRange(0, 1000);
+        priSpin_->setMinimumWidth(68);
         auto *addBtn = new QPushButton("+ Add");
         addBtn->setObjectName("PrimaryButton");
         auto *delBtn = new QPushButton("Delete Selected");
@@ -774,6 +806,7 @@ private:
         metricsTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
         metricsTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
         metricsTable_->verticalHeader()->setVisible(false);
+        metricsTable_->verticalHeader()->setDefaultSectionSize(34);
         metricsTable_->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
         metricsLay->addWidget(metricsTable_, 1);
 
@@ -789,7 +822,8 @@ private:
         compareTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
         compareTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
         compareTable_->verticalHeader()->setVisible(false);
-        compareTable_->horizontalHeader()->setMinimumSectionSize(76);
+        compareTable_->verticalHeader()->setDefaultSectionSize(34);
+        compareTable_->horizontalHeader()->setMinimumSectionSize(84);
         compareTable_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
         for (int c = 1; c < 5; ++c) {
             compareTable_->horizontalHeader()->setSectionResizeMode(c, QHeaderView::ResizeToContents);
@@ -820,8 +854,19 @@ private:
         splitter->addWidget(rightWrap);
         splitter->setStretchFactor(0, 5);
         splitter->setStretchFactor(1, 5);
-        splitter->setSizes({610, 670});
+        splitter->setSizes({660, 720});
         root->addWidget(splitter, 1);
+
+        // Keyboard shortcuts for terminal zoom
+        auto *zoomIn = new QShortcut(QKeySequence::ZoomIn, this);
+        auto *zoomOut = new QShortcut(QKeySequence::ZoomOut, this);
+        auto *zoomReset = new QShortcut(QKeySequence("Ctrl+0"), this);
+        connect(zoomIn, &QShortcut::activated, this, [this]() { adjustTerminalFont(1); });
+        connect(zoomOut, &QShortcut::activated, this, [this]() { adjustTerminalFont(-1); });
+        connect(zoomReset, &QShortcut::activated, this, [this]() {
+            termFontPt_ = 11;
+            applyTerminalFont();
+        });
 
         // Connections
         connect(terminalInput_, &QLineEdit::returnPressed, this, [this]() {
@@ -834,6 +879,8 @@ private:
             terminalInput_->clear();
             submitCommand(line, true);
         });
+        connect(fontDownBtn, &QPushButton::clicked, this, [this]() { adjustTerminalFont(-1); });
+        connect(fontUpBtn, &QPushButton::clicked, this, [this]() { adjustTerminalFont(1); });
         connect(clearBtn, &QPushButton::clicked, this, [this]() {
             terminalOutput_->clear();
         });
@@ -864,9 +911,9 @@ private:
         });
         connect(addBtn, &QPushButton::clicked, this, [this]() {
             const QString cmd = QString("add process %1 %2 %3")
-                                    .arg(atSpin_->value())
-                                    .arg(btSpin_->value())
-                                    .arg(priSpin_->value());
+                    .arg(atSpin_->value())
+                    .arg(btSpin_->value())
+                    .arg(priSpin_->value());
             submitCommand(cmd, false);
         });
         connect(delBtn, &QPushButton::clicked, this, [this]() {
@@ -880,7 +927,7 @@ private:
 
     void printWelcome() {
         appendText("runq ready — interactive CPU Scheduling Simulator\n", kBlue, true);
-        appendText("Type 'help' for commands, 'clear' to clear terminal, or click Load Demo.\n\n", kOverlay0);
+        appendText("Type 'help', 'clear', or click Load Demo.\n\n", kOverlay0);
     }
 
     void appendText(const QString &text, const QColor &color, bool bold = false) {
@@ -900,8 +947,8 @@ private:
         statusLabel_->setText(text);
         statusLabel_->setStyleSheet(
             QString("background-color: #313244; color: %1; border-radius: 4px; "
-                    "padding: 3px 8px; font-size: 11px; font-weight: bold;")
-                .arg(color.name()));
+                "padding: 4px 10px; font-size: 12px; font-weight: bold;")
+            .arg(color.name()));
     }
 
     void submitCommand(const QString &rawLine, bool fromInput) {
@@ -937,6 +984,13 @@ private:
 
         const QStringList parts = trimmed.split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
         const QString verb = parts.isEmpty() ? QString() : parts[0].toLower();
+        const QString arg = (parts.size() >= 2) ? parts[1].toLower() : QString();
+        const bool isMemCmd =
+                (verb == "add" && (arg == "block" || arg == "request")) ||
+                (verb == "display" && arg == "memory") ||
+                (verb == "reset" && arg == "memory") ||
+                (verb == "run" && (arg == "firstfit" || arg == "bestfit" || arg == "worstfit"));
+        if (isMemCmd) return;
 
         if (verb == "add" || verb == "delete" || verb == "modify") {
             refreshProcesses();
@@ -1029,7 +1083,7 @@ private:
         if (list.empty()) return;
 
         double bestWt = list[0].avgWaitingTime;
-        for (const auto &r : list) {
+        for (const auto &r: list) {
             if (r.avgWaitingTime < bestWt) {
                 bestWt = r.avgWaitingTime;
             }
@@ -1052,7 +1106,7 @@ private:
                 bf.setBold(true);
                 wtItem->setFont(bf);
                 algoItem->setFont(bf);
-                for (auto *it : {algoItem, wtItem, tatItem, msItem, csItem}) {
+                for (auto *it: {algoItem, wtItem, tatItem, msItem, csItem}) {
                     it->setBackground(QBrush(bestBg));
                 }
                 algoItem->setForeground(QBrush(kGreen));
@@ -1068,12 +1122,14 @@ private:
     }
 
     Engine engine_;
+    int termFontPt_ = 11;
 
     QLabel *statusLabel_ = nullptr;
     QComboBox *algoCombo_ = nullptr;
     QSpinBox *quantumSpin_ = nullptr;
 
     QPlainTextEdit *terminalOutput_ = nullptr;
+    QLabel *promptLabel_ = nullptr;
     CommandLineEdit *terminalInput_ = nullptr;
 
     GanttWidget *ganttWidget_ = nullptr;
@@ -1095,6 +1151,11 @@ private:
 int main(int argc, char *argv[]) {
     QApplication app(argc, argv);
     app.setStyle("Fusion");
+
+    QFont uiFont = app.font();
+    uiFont.setPointSize(11);
+    app.setFont(uiFont);
+
     app.setStyleSheet(buildStylesheet());
 
     MainWindow window;
