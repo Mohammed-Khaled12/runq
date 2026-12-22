@@ -79,12 +79,17 @@ CommandResult Engine::execute(const std::string &rawInput) {
     }
     if (lowerd[0] == "help") {
         return {
-            "add process <at> <bt> [pri], delete process <pid>, "
-            "modify process <pid> <at> <bt> [pri], display processes, "
-            "run <FCFS|SJF|SRTF|Priority [np|p]|RR <q>>, compare [q]\n"
-            "Bonus: add block <size>, add request <size>, "
-            "run <FirstFit|BestFit|WorstFit>, display memory\n"
-            "General: help, clear, exit",
+            "Processes (lower PRI value = higher priority):\n"
+            "  add process <at> <bt> [pri]\n"
+            "  delete process <pid>\n"
+            "  modify process <pid> <at> <bt> [pri]\n"
+            "  display processes\n"
+            "  reset processes\n"
+            "Scheduling:\n"
+            "  run <fcfs|sjf|srtf|priority|priority-p|rr <quantum>>\n"
+            "  compare [quantum]\n"
+            "General:\n"
+            "  help, exit, quit",
             false, false
         };
     }

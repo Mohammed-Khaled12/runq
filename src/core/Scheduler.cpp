@@ -88,19 +88,25 @@ namespace {
     }
 
     ScheduleResult runFCFS(const std::vector<Process> &procs) {
-        std::vector<Process> sorted = procs;
-        std::sort(sorted.begin(), sorted.end(), [](const Process &a, const Process &b) {
-            if (a.arrivalTime != b.arrivalTime) {
-                return a.arrivalTime < b.arrivalTime;
+        const int n = static_cast<int>(procs.size());
+        std::vector<int> order(n);
+        for (int i = 0; i < n; ++i) {
+            order[i] = i;
+        }
+        std::sort(order.begin(), order.end(), [&procs](int a, int b) {
+            if (procs[a].arrivalTime != procs[b].arrivalTime) {
+                return procs[a].arrivalTime < procs[b].arrivalTime;
             }
-            return a.id < b.id;
+            return procs[a].id < procs[b].id;
         });
 
         ScheduleResult res;
         res.algorithmName = "FCFS";
+        res.metrics.resize(n);
         int t = 0;
 
-        for (const auto &p: sorted) {
+        for (int idx: order) {
+            const auto &p = procs[idx];
             if (t < p.arrivalTime) {
                 pushSeg(res.segments, "IDLE", t, p.arrivalTime);
                 t = p.arrivalTime;
@@ -112,7 +118,7 @@ namespace {
             const int ct = t;
             const int tat = ct - p.arrivalTime;
             const int wt = tat - p.burstTime;
-            res.metrics.push_back({p.pid(), p.arrivalTime, p.burstTime, ct, tat, wt});
+            res.metrics[idx] = {p.pid(), p.arrivalTime, p.burstTime, ct, tat, wt};
         }
 
         finalizeResult(res);
@@ -498,7 +504,7 @@ CommandResult Scheduler::hReset(const std::vector<std::string> &tokens) {
     }
     processes_.clear();
     nextId_ = 1;
-    return CommandResult{"processes Reset Successfully", false, false};
+    return {Formatter::processTable(processes_), false, false};
 }
 
 // display processes
@@ -509,11 +515,7 @@ CommandResult Scheduler::hDis(const std::vector<std::string> &tokens) const {
     if (processes_.empty()) {
         return {"Nooo Processes ya bro", false, false};
     }
-    std::ostringstream oss;
-    for (const auto &p: processes_) {
-        oss << 'P' << p.id << "  AT=" << p.arrivalTime << "  BT=" << p.burstTime << "  PRI=" << p.priority << "\n";
-    }
-    return {oss.str(), false, false};
+    return {Formatter::processTable(processes_), false, false};
 }
 
 // delete process <pid>
